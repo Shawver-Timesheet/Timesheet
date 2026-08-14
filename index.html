@@ -144,10 +144,10 @@ input.f:focus{outline:2px solid var(--red);outline-offset:-1px}
   .pdfpage{width:100%;height:10.1in;display:flex;flex-direction:column;page-break-after:always;break-after:page}
   .pdfpage:last-child{page-break-after:auto;break-after:auto}
   .pdfpage .sheethead{margin-bottom:2px}
-  .sheettitle{font-size:20px}
-  .weekline .wk{font-size:11px}
-  .weekline .rng{font-size:9.5px}
-  .sheetspacer{height:70px}
+  .sheettitle{font-size:27px}
+  .weekline .wk{font-size:14px}
+  .weekline .rng{font-size:12px}
+  .sheetspacer{height:56px}
   .pdfminihead{display:flex;justify-content:space-between;align-items:baseline;font-size:9px;color:#5a6165;letter-spacing:.03em;border-bottom:1px solid var(--rule);padding-bottom:5px;margin-bottom:10px}
   .pdfminihead .mh-right{font-weight:800;color:var(--ink)}
   .pdffoot{margin-top:auto;padding-top:6px;text-align:right;font-size:8.5px;color:#5a6165;font-weight:800}
@@ -165,7 +165,7 @@ input.f:focus{outline:2px solid var(--red);outline-offset:-1px}
   thead .daydate{font-size:7px}
   .cellbtn.empty{color:transparent}
   td.blocked{background:var(--block) !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  .logo{-webkit-print-color-adjust:exact;print-color-adjust:exact;height:30px}
+  .logo{-webkit-print-color-adjust:exact;print-color-adjust:exact;height:42px}
   html,body{height:auto}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none !important;animation:none !important}}
@@ -902,8 +902,8 @@ document.getElementById("btnAddJob").addEventListener("click", function(){ jobFo
 
 function jobForm(j){
   var editing = !!j;
-  var h = '<label class="f" for="jn">Job number</label><input class="f" id="jn" value="'+esc(editing?j.number:"")+'" autocomplete="off">'
-        + '<label class="f" for="jname">Job name</label><input class="f" id="jname" maxlength="34" value="'+esc(editing?j.name:"")+'" autocomplete="off">'
+  var h = '<label class="f" for="jn">Job number</label><input class="f" id="jn" value="'+esc(editing?j.number:"")+'" placeholder="e.g. 18749" autocomplete="off">'
+        + '<label class="f" for="jname">Job name</label><input class="f" id="jname" maxlength="34" value="'+esc(editing?j.name:"")+'" placeholder="e.g. Mercy Hospital Ada" autocomplete="off">'
         + '<div class="emptystate" style="text-align:left;padding:8px 0 0">Job name is capped at 34 characters so it never crowds the number on the sheet.</div>'
         + '<button class="btn primary" id="jsave" style="width:100%;margin-top:16px;justify-content:center">'+(editing?"Save changes":"Add job")+'</button>';
   openModal(editing?"Edit job":"Add job", h, function(body){

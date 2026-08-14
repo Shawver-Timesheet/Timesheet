@@ -121,6 +121,8 @@ input.f:focus{outline:2px solid var(--red);outline-offset:-1px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{min-height:40px;padding:0 14px;border-radius:20px;background:var(--steel-3);border:1px solid #3b4247;font-size:13px;font-weight:600}
 .chip.on{background:var(--red);border-color:var(--red);color:#fff}
+.chip.step{min-width:64px;justify-content:center;font-variant-numeric:tabular-nums}
+.steplegend{font-size:11px;color:var(--dim);line-height:1.4;margin:-2px 0 9px}
 
 .totrow{padding:11px 0;border-bottom:1px solid var(--steel-3)}
 .totrow:last-child{border-bottom:0}
@@ -141,7 +143,11 @@ input.f:focus{outline:2px solid var(--red);outline-offset:-1px}
   body{background:#fff;color:#000}
   .appbar,.toolbar,.scrim,.toast,.noprint,.sheetwrap,#pane-manage,#pane-totals{display:none !important}
   #printRoot{display:block}
-  .pdfpage{width:100%;height:10.1in;display:flex;flex-direction:column;page-break-after:always;break-after:page}
+  /* No fixed page height: the printable area differs by device (iPad Safari uses
+     its own margins), and a hard height taller than the real page spilled a
+     sliver onto a second sheet. Each .pdfpage just ends with a page break, and
+     every worker block is its own <tbody> that is never allowed to split. */
+  .pdfpage{width:100%;page-break-after:always;break-after:page}
   .pdfpage:last-child{page-break-after:auto;break-after:auto}
   .pdfpage .sheethead{margin-bottom:2px}
   .sheettitle{font-size:27px}
@@ -150,8 +156,11 @@ input.f:focus{outline:2px solid var(--red);outline-offset:-1px}
   .sheetspacer{height:56px}
   .pdfminihead{display:flex;justify-content:space-between;align-items:baseline;font-size:9px;color:#5a6165;letter-spacing:.03em;border-bottom:1px solid var(--rule);padding-bottom:5px;margin-bottom:10px}
   .pdfminihead .mh-right{font-weight:800;color:var(--ink)}
-  .pdffoot{margin-top:auto;padding-top:6px;text-align:right;font-size:8.5px;color:#5a6165;font-weight:800}
-  table.ts{page-break-inside:avoid}
+  .pdffoot{padding-top:8px;text-align:right;font-size:8.5px;color:#5a6165;font-weight:800}
+  table.ts{break-inside:auto}
+  tbody.blk{page-break-inside:avoid;break-inside:avoid}
+  thead{display:table-header-group}
+  tr{page-break-inside:avoid;break-inside:avoid}
   tbody td{height:14px}
   tbody td,.cellbtn{font-size:10px}
   .cellbtn{min-height:14px;line-height:1.05}
@@ -320,6 +329,20 @@ var BLOCKS_PER_PAGE = 16;     // worker blocks per printed page
 var KINDS = ["st","ot","dt"];
 var DAYS = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
 var CLASSES = ["General Foreman","Foreman","Journeyman","Apprentice"];
+// Apprentice steps, listed lowest rank to highest. Construction Wireman sits one
+// tier below Construction Electrician under the union standard.
+var APPR_STEPS = ["CW-1","CW-2","CW-3","CW-4","CE-1","CE-2","CE-3","CE-4"];
+function stepRank(step){                       // higher number = higher rank
+  var i = APPR_STEPS.indexOf(step);
+  return i < 0 ? -1 : i;
+}
+function clsLabel(w){                          // "Apprentice CE-2" / "Journeyman"
+  if(w.cls === "Apprentice" && w.step) return "Apprentice " + w.step;
+  return w.cls;
+}
+function crewLabel(w){                         // "John Smith - Apprentice CE-2"
+  return w.first + " " + w.last + " - " + clsLabel(w);
+}
 var K = {crew:"shawver.crew", jobs:"shawver.jobs", sheet:"shawver.sheet",
          totals:"shawver.totals", snaps:"shawver.snaps", sort:"shawver.crewsort",
          manual:"shawver.manual", user:"shawver.user"};
@@ -423,7 +446,13 @@ function sortedCrew(){
   else if(crewSort==="first") c.sort(function(a,b){ return cmp(a.first,b.first) || cmp(a.last,b.last); });
   else c.sort(function(a,b){
     var d = CLASSES.indexOf(a.cls) - CLASSES.indexOf(b.cls);
-    return d || cmp(a.first,b.first) || cmp(a.last,b.last);
+    if(d) return d;
+    // Within apprentices, rank highest first (CE-4 down to CW-1); unranked last.
+    if(a.cls === "Apprentice"){
+      var ra = stepRank(a.step), rb = stepRank(b.step);
+      if(ra !== rb) return rb - ra;
+    }
+    return cmp(a.first,b.first) || cmp(a.last,b.last);
   });
   return c;
 }
@@ -468,9 +497,10 @@ function renderHead(){
   }
 }
 
-function bodyRowsHTML(start, end){
+function bodyRowsHTML(start, end, grouped){
   var html = "";
   for(var r=start; r<end; r++){
+    if(grouped) html += '<tbody class="blk">';
     var row = sheet.rows[r];
     var locked = !(row.nameId && row.jobId);
     for(var k=0;k<3;k++){
@@ -505,6 +535,7 @@ function bodyRowsHTML(start, end){
       }
       html += '</tr>';
     }
+    if(grouped) html += '</tbody>';
   }
   return html;
 }
@@ -781,7 +812,7 @@ function postToTotals(){
 function buildTableHTML(start, end, wd){
   return '<table class="ts"><colgroup>'+COLGROUP_HTML+'</colgroup>'
        + '<thead><tr>'+headCellsHTML(wd)+'</tr></thead>'
-       + '<tbody>'+bodyRowsHTML(start,end)+'</tbody></table>';
+       + bodyRowsHTML(start,end,true) + '</table>';
 }
 function buildPrintRoot(){
   var wd = weekDates();
@@ -821,8 +852,7 @@ function renderCrew(){
   document.querySelectorAll("[data-sort]").forEach(function(c){ c.classList.toggle("on", c.dataset.sort===crewSort); });
   if(!list.length){ el.innerHTML = '<div class="emptystate">No crew yet. Add your first worker to start filling out timesheets.</div>'; return; }
   for(var i=0;i<list.length;i++){
-    h += '<div class="row"><span class="grow"><span class="r1">'+esc(list[i].first+" "+list[i].last)+'</span>'
-      +  '<span class="r2">'+esc(list[i].cls)+'</span></span>'
+    h += '<div class="row"><span class="grow"><span class="r1">'+esc(crewLabel(list[i]))+'</span></span>'
       +  '<button class="btn sm" data-edit="'+list[i].id+'">Edit</button>'
       +  '<button class="btn sm danger" data-del="'+list[i].id+'">Delete</button></div>';
   }
@@ -849,24 +879,47 @@ document.getElementById("btnAddWorker").addEventListener("click", function(){ wo
 function workerForm(w){
   var editing = !!w;
   var cls = editing ? w.cls : "Journeyman";
-  var h = '<label class="f" for="wf">First name</label><input class="f" id="wf" value="'+esc(editing?w.first:"")+'" autocomplete="off">'
-        + '<label class="f" for="wl">Last name</label><input class="f" id="wl" value="'+esc(editing?w.last:"")+'" autocomplete="off">'
+  var step = (editing && w.step) ? w.step : "";
+  var k = uid(), idF = "wf_"+k, idL = "wl_"+k;
+  var h = '<label class="f" for="'+idF+'">First name</label><input class="f" id="'+idF+'" name="'+idF+'" value="'+esc(editing?w.first:"")+'" autocomplete="off" autocorrect="off" spellcheck="false">'
+        + '<label class="f" for="'+idL+'">Last name</label><input class="f" id="'+idL+'" name="'+idL+'" value="'+esc(editing?w.last:"")+'" autocomplete="off" autocorrect="off" spellcheck="false">'
         + '<label class="f">Classification</label><div class="chips" id="wc">';
   CLASSES.forEach(function(c){ h += '<button class="chip'+(c===cls?" on":"")+'" data-c="'+c+'">'+c+"</button>"; });
-  h += '</div><button class="btn primary" id="wsave" style="width:100%;margin-top:18px;justify-content:center">'
+  h += '</div>'
+     + '<div id="wstepwrap" style="display:none">'
+     +   '<label class="f">Apprentice level <span style="text-transform:none;letter-spacing:0;font-weight:600">(optional)</span></label>'
+     +   '<div class="steplegend">CW = Construction Wireman &middot; CE = Construction Electrician (1 lowest, 4 highest)</div>'
+     +   '<div class="chips" id="wsteps">';
+  APPR_STEPS.forEach(function(s){ h += '<button class="chip step'+(s===step?" on":"")+'" data-s="'+s+'">'+s+'</button>'; });
+  h +=     '<button class="chip step'+(step===""?" on":"")+'" data-s="">None</button>'
+     +   '</div>'
+     + '</div>'
+     + '<button class="btn primary" id="wsave" style="width:100%;margin-top:18px;justify-content:center">'
      + (editing?"Save changes":"Add worker")+'</button>';
   openModal(editing?"Edit worker":"Add worker", h, function(body){
-    var pick = cls;
+    var pick = cls, pickStep = step;
+    var inF = body.querySelector("#"+idF), inL = body.querySelector("#"+idL);
+    if(!editing){ inF.value=""; inL.value=""; }
+    var wrap = body.querySelector("#wstepwrap");
+    function syncSteps(){ wrap.style.display = (pick==="Apprentice") ? "block" : "none"; }
+    syncSteps();
     body.querySelector("#wc").addEventListener("click", function(e){
       var b = e.target.closest("[data-c]"); if(!b) return;
       pick = b.dataset.c;
       body.querySelectorAll("[data-c]").forEach(function(x){ x.classList.toggle("on", x.dataset.c===pick); });
+      syncSteps();
+    });
+    body.querySelector("#wsteps").addEventListener("click", function(e){
+      var b = e.target.closest("[data-s]"); if(!b) return;
+      pickStep = b.dataset.s;
+      body.querySelectorAll("[data-s]").forEach(function(x){ x.classList.toggle("on", x.dataset.s===pickStep); });
     });
     body.querySelector("#wsave").addEventListener("click", function(){
-      var f = body.querySelector("#wf").value.trim(), l = body.querySelector("#wl").value.trim();
+      var f = inF.value.trim(), l = inL.value.trim();
       if(!f || !l){ toast("Enter both a first and last name."); return; }
-      if(editing){ w.first=f; w.last=l; w.cls=pick; }
-      else crew.push({id:uid(), first:f, last:l, cls:pick});
+      var st = (pick==="Apprentice") ? pickStep : "";   // step only means anything for apprentices
+      if(editing){ w.first=f; w.last=l; w.cls=pick; w.step=st; }
+      else crew.push({id:uid(), first:f, last:l, cls:pick, step:st});
       save(K.crew, crew); renderCrew(); renderSheet(); closeModal();
       toast(editing ? "Worker updated." : "Added "+f+" "+l+".");
     });
@@ -902,13 +955,20 @@ document.getElementById("btnAddJob").addEventListener("click", function(){ jobFo
 
 function jobForm(j){
   var editing = !!j;
-  var h = '<label class="f" for="jn">Job number</label><input class="f" id="jn" value="'+esc(editing?j.number:"")+'" placeholder="e.g. 18749" autocomplete="off">'
-        + '<label class="f" for="jname">Job name</label><input class="f" id="jname" maxlength="34" value="'+esc(editing?j.name:"")+'" placeholder="e.g. Mercy Hospital Ada" autocomplete="off">'
+  // Safari re-fills inputs it recognizes by id and often ignores autocomplete="off",
+  // which was leaving the previous job's text in the boxes. Unique ids per open
+  // give it nothing to match, and we blank the fields explicitly as a second guard.
+  var k = uid();
+  var idN = "jn_"+k, idNm = "jname_"+k;
+  var h = '<label class="f" for="'+idN+'">Job number</label><input class="f" id="'+idN+'" name="'+idN+'" value="'+esc(editing?j.number:"")+'" placeholder="e.g. 18749" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">'
+        + '<label class="f" for="'+idNm+'">Job name</label><input class="f" id="'+idNm+'" name="'+idNm+'" maxlength="34" value="'+esc(editing?j.name:"")+'" placeholder="e.g. Mercy Hospital Ada" autocomplete="off" autocorrect="off" spellcheck="false">'
         + '<div class="emptystate" style="text-align:left;padding:8px 0 0">Job name is capped at 34 characters so it never crowds the number on the sheet.</div>'
         + '<button class="btn primary" id="jsave" style="width:100%;margin-top:16px;justify-content:center">'+(editing?"Save changes":"Add job")+'</button>';
   openModal(editing?"Edit job":"Add job", h, function(body){
+    var inN = body.querySelector("#"+idN), inNm = body.querySelector("#"+idNm);
+    if(!editing){ inN.value=""; inNm.value=""; }
     body.querySelector("#jsave").addEventListener("click", function(){
-      var n = body.querySelector("#jn").value.trim(), nm = body.querySelector("#jname").value.trim().slice(0,34);
+      var n = inN.value.trim(), nm = inNm.value.trim().slice(0,34);
       if(!n){ toast("Enter a job number."); return; }
       if(editing){ j.number=n; j.name=nm; }
       else jobs.push({id:uid(), number:n, name:nm});

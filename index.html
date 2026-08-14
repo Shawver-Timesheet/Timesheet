@@ -49,7 +49,6 @@ button{font:inherit;color:inherit;cursor:pointer}
 .weekline .wk{font-size:13px;font-weight:800;color:var(--ink);letter-spacing:.02em}
 .weekline .rng{font-size:12px;color:#5a6165;letter-spacing:.03em;margin-top:1px}
 .weekline.unset .wk{color:var(--red)}
-.submitby{font-size:10px;color:#8b9297;margin-top:4px;letter-spacing:.02em}
 .logo{height:46px;width:auto;max-width:56%;display:block;flex:0 0 auto}
 .sheetspacer{height:22px}
 
@@ -72,7 +71,7 @@ td.namecell,td.wocell{vertical-align:middle;padding:0 5px;text-align:left}
 .cellbtn.empty{color:#c3c9cd}
 .cellbtn.locked{opacity:.35}
 .cellbtn:focus-visible{outline:2px solid var(--red);outline-offset:-2px}
-.nm{font-size:13px;font-weight:600}
+.nm{font-size:16px;font-weight:700}
 .jobnum{font-size:14px;font-weight:800;line-height:1.15;display:block}
 .jobname{font-size:9px;font-weight:600;color:#5a6165;line-height:1.15;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 tbody tr.blockstart td{border-top:2px solid var(--rule)}
@@ -140,7 +139,7 @@ input.f:focus{outline:2px solid var(--red);outline-offset:-1px}
 @media print{
   @page{size:letter portrait;margin:.45in .4in}
   body{background:#fff;color:#000}
-  .appbar,.toolbar,.scrim,.toast,.noprint,.sheetwrap{display:none !important}
+  .appbar,.toolbar,.scrim,.toast,.noprint,.sheetwrap,#pane-manage,#pane-totals{display:none !important}
   #printRoot{display:block}
   .pdfpage{width:100%;height:10.1in;display:flex;flex-direction:column;page-break-after:always;break-after:page}
   .pdfpage:last-child{page-break-after:auto;break-after:auto}
@@ -148,20 +147,17 @@ input.f:focus{outline:2px solid var(--red);outline-offset:-1px}
   .sheettitle{font-size:20px}
   .weekline .wk{font-size:11px}
   .weekline .rng{font-size:9.5px}
-  .submitby{font-size:8px}
   .sheetspacer{height:70px}
   .pdfminihead{display:flex;justify-content:space-between;align-items:baseline;font-size:9px;color:#5a6165;letter-spacing:.03em;border-bottom:1px solid var(--rule);padding-bottom:5px;margin-bottom:10px}
   .pdfminihead .mh-right{font-weight:800;color:var(--ink)}
-  .pdffoot{margin-top:auto;padding-top:6px;display:flex;justify-content:space-between;align-items:baseline;font-size:8.5px;color:#5a6165}
-  .pdffoot .pf-left{font-weight:600}
-  .pdffoot .pf-right{font-weight:800}
+  .pdffoot{margin-top:auto;padding-top:6px;text-align:right;font-size:8.5px;color:#5a6165;font-weight:800}
   table.ts{page-break-inside:avoid}
   tbody td{height:14px}
   tbody td,.cellbtn{font-size:10px}
   .cellbtn{min-height:14px;line-height:1.05}
   .cellbtn.locked{opacity:1}
   .namecell .cellbtn,.wocell .cellbtn{min-height:42px;padding:1px 4px}
-  .nm{font-size:11px}
+  .nm{font-size:12px}
   .jobnum{font-size:11.5px}
   .jobname{font-size:8px}
   td.lbl{font-size:8.5px}
@@ -456,19 +452,6 @@ function headCellsHTML(wd){
   h += '<th><span class="dayname">Total</span></th>';
   h += '<th><span class="dayname">Per</span><span class="dayname">Diem</span></th>';
   return h;
-}
-/* ------------------------------------------------------------------
-   SIGNED-IN USER
-   There is no login screen in this version. When the company adds one,
-   have it set CURRENT_USER to the part of the email before the @ (for
-   example "kolby.blevins"). Until then, you can hard-code it on the
-   line below and that foreman's name prints on their exported PDFs.
-   Leave it as "" and the exported footer simply omits the line.
-   ------------------------------------------------------------------ */
-var CURRENT_USER = "";
-function getUserEmail(){
-  var u = CURRENT_USER || load(K.user, "");
-  return u ? (u+"@shawver.net") : "";
 }
 
 function renderHead(){
@@ -804,7 +787,6 @@ function buildPrintRoot(){
   var wd = weekDates();
   var weekStr = weekLabel(wd[0]);
   var rangeStr = fmtUS(wd[0])+" – "+fmtUS(wd[6]);
-  var email = getUserEmail();
   var last = lastUsedRowIndex();
   var totalPages = Math.max(1, Math.ceil((last+1)/BLOCKS_PER_PAGE));
   var logoSrc = document.getElementById("logo").getAttribute("src");
@@ -823,12 +805,8 @@ function buildPrintRoot(){
             +  '<span class="mh-right">Page '+pnum+' of '+totalPages+'</span></div>';
     }
     html += buildTableHTML(start, end, wd);
-    // Footer: submitted-by on the left, page number on the right (pages only when >1).
-    if(email || totalPages>1){
-      html += '<div class="pdffoot">'
-            +   '<span class="pf-left">'+(email ? 'Submitted by: '+esc(email) : '')+'</span>'
-            +   '<span class="pf-right">'+(totalPages>1 ? 'Page '+pnum+' of '+totalPages : '')+'</span>'
-            +  '</div>';
+    if(totalPages>1){
+      html += '<div class="pdffoot">Page '+pnum+' of '+totalPages+'</div>';
     }
     html += '</div>';
   }
@@ -1014,6 +992,13 @@ function renderManualList(){
 /* ============================================================
    JOB HOUR TOTALS
    ============================================================ */
+function weekTotalHours(weekISO){
+  var snap = snaps[weekISO];
+  if(!snap) return 0;
+  var sum = 0;
+  for(var jid in snap){ sum += snap[jid].st + snap[jid].ot*1.5 + snap[jid].dt*2; }
+  return sum;
+}
 function renderTotals(){
   var el = document.getElementById("totalsList"), ids = Object.keys(totals), h="";
   if(!ids.length){ el.innerHTML = '<div class="emptystate">Nothing counted yet. Export a timesheet, or add existing hours above.</div>'; }
@@ -1038,6 +1023,7 @@ function renderTotals(){
       var mon = fromISO(weeks[w]);
       s += '<div class="row"><span class="grow"><span class="r1">'+fmtUS(mon)+' – '+fmtUS(addDays(mon,6))+'</span>'
         +  '<span class="r2">counted</span></span>'
+        +  '<span class="totnums total">'+fmtNum(weekTotalHours(weeks[w]))+' hrs</span>'
         +  '<button class="btn sm danger" data-delweek="'+weeks[w]+'" aria-label="Delete this week" title="Delete this week">&#128465;</button></div>';
     }
     sl.innerHTML = s;
